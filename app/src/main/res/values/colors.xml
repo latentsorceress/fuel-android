@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- written by icons.py -->
+<resources>
+    <color name="icon_green">#14532d</color>
+    <color name="flame_green">#86efac</color>
+    <color name="icon_teal">#134e4a</color>
+    <color name="flame_teal">#5eead4</color>
+    <color name="icon_blue">#1e3a8a</color>
+    <color name="flame_blue">#93c5fd</color>
+    <color name="icon_purple">#581c87</color>
+    <color name="flame_purple">#d8b4fe</color>
+    <color name="icon_pink">#831843</color>
+    <color name="flame_pink">#f9a8d4</color>
+    <color name="icon_amber">#78350f</color>
+    <color name="flame_amber">#fcd34d</color>
+    <color name="icon_gray">#334155</color>
+    <color name="flame_gray">#cbd5e1</color>
+    <color name="icon_lavender">#cdc2f2</color>
+    <color name="flame_lavender">#4f4285</color>
+    <color name="icon_sky">#b5dbf2</color>
+    <color name="flame_sky">#2b5876</color>
+    <color name="icon_sage">#c0d8bf</color>
+    <color name="flame_sage">#3f5c43</color>
+    <color name="icon_rose">#f3c6d2</color>
+    <color name="flame_rose">#7c3a50</color>
+</resources>
