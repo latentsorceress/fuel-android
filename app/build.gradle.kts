@@ -9,6 +9,9 @@ plugins {
 
 val appVersion = Properties().apply { file("src/main/assets/version.properties").reader().use { load(it) } }
 
+// Without this file (see README), a release is signed with the debug key of the computer that builds it.
+val keystore = Properties().apply { rootProject.file("keystore.properties").takeIf { it.exists() }?.reader()?.use { load(it) } }
+
 android {
     namespace = "app.fuel"
     compileSdk { version = release(37) { minorApiLevel = 0 } }
@@ -20,14 +23,21 @@ android {
         versionCode = appVersion.getProperty("code").toInt()
         versionName = appVersion.getProperty("name")
     }
-    // Hand out the release build: a debug build opens much slower. Signed with this computer's debug key, so it
-    // installs over earlier builds from here. Put your own signing key here if you publish the app.
+    signingConfigs {
+        if (keystore.isNotEmpty()) create("release") {
+            storeFile = rootProject.file(keystore.getProperty("storeFile"))
+            storePassword = keystore.getProperty("storePassword")
+            keyAlias = keystore.getProperty("keyAlias")
+            keyPassword = keystore.getProperty("keyPassword")
+        }
+    }
+    // Hand out the release build: a debug build opens much slower.
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {

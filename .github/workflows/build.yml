@@ -1,0 +1,132 @@
+name: Build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  # Pull requests: unit tests and a release build with a throwaway key, so a broken change is found before it is merged.
+  build:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: ./gradlew --no-daemon testDebugUnitTest assembleRelease
+
+  lint:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: ./gradlew --no-daemon lintDebug
+
+  # A pull request that changes the app must also raise both numbers in version.properties, because merging to main releases it.
+  version-bump:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          BASE=$(git merge-base HEAD "origin/$BASE_REF")
+          if git diff --quiet "$BASE" HEAD -- app gradle/libs.versions.toml; then
+            echo "No app changes; version bump not needed."; exit 0
+          fi
+          FILE=app/src/main/assets/version.properties
+          field() { sed -n "s/^$1=//p"; }
+          OLD_NAME=$(git show "$BASE:$FILE" | field name)
+          NEW_NAME=$(field name < "$FILE")
+          OLD_CODE=$(git show "$BASE:$FILE" | field code)
+          NEW_CODE=$(field code < "$FILE")
+          echo "name $OLD_NAME -> $NEW_NAME, code $OLD_CODE -> $NEW_CODE"
+          if [ "$NEW_NAME" = "$OLD_NAME" ] || [ "$NEW_CODE" -le "$OLD_CODE" ]; then
+            echo "::error::Raise both numbers in app/src/main/assets/version.properties."; exit 1
+          fi
+
+  # Main: build a signed APK and publish a release, unless this version is already tagged.
+  release:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: version
+        run: |
+          VERSION=$(sed -n 's/^name=//p' app/src/main/assets/version.properties)
+          [ -n "$VERSION" ]
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          TAGS=$(git ls-remote --tags origin "refs/tags/v$VERSION")
+          if [ -n "$TAGS" ]; then
+            echo "Tag v$VERSION already exists; nothing to release."
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.version.outputs.new
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      # Signing config for app/build.gradle.kts, kept out of the repo.
+      - if: steps.version.outputs.new
+        env:
+          KEYSTORE_FILE: ${{ secrets.KEYSTORE_FILE }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_FILE" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::A signing secret is missing."; exit 1
+          fi
+          printf %s "$KEYSTORE_FILE" | base64 -d > release-keys-ci.jks
+          printf 'storeFile=release-keys-ci.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > keystore.properties
+      - if: steps.version.outputs.new
+        run: ./gradlew --no-daemon testDebugUnitTest assembleRelease
+      # Release notes: the CHANGELOG.md section for this version, then the checksum. This also creates the tag.
+      - if: steps.version.outputs.new
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          FILE="Fuel-$VERSION.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$FILE"
+          SHA=$(sha256sum "$FILE" | cut -d' ' -f1)
+          NOTES=$(awk -v v="$VERSION" '/^## /{p = ($2 == v); next} p' CHANGELOG.md)
+          [ -n "$NOTES" ] || NOTES="Signed release APK."
+          printf '%s\n\nsha256: %s\n' "$NOTES" "$SHA" > "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" "$FILE" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Fuel for Android $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+      - if: always()
+        run: rm -f keystore.properties release-keys-ci.jks

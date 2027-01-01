@@ -1,6 +1,6 @@
 # Fuel for Android
 
-The phone app for [Fuel](https://gitlab.com/latentsorceress/fuel), a self-hosted food diary. **It needs a Fuel server**; on its own it does nothing.
+The phone app for [Fuel](https://github.com/latentsorceress/fuel-docker), a self-hosted food diary. **It needs a Fuel server**; on its own it does nothing.
 
 ![The diary, a scanned product and a second color](docs/hero.png)
 
@@ -19,7 +19,7 @@ The rest is Fuel's own web page inside the app, so new server features show up w
 
 ## Install
 
-You need Android 8.0 or later. Build the APK (below), then either copy it to your phone, or put it on your server as `data/fuel.apk` so everyone can download it in **Settings → Preferences**.
+You need Android 8.0 or later. Download the APK from the [releases page](https://github.com/latentsorceress/fuel-android/releases) on your phone and open it. Versions before 0.4.3 had another signing key, so uninstall those first; your diary is on the server.
 
 On first start, enter your server's address, your username and your password.
 
@@ -48,9 +48,9 @@ You need JDK 17 or later and the Android SDK.
 ./gradlew testDebugUnitTest assembleRelease
 ```
 
-The APK is `app/build/outputs/apk/release/app-release.apk`. Use this one rather than a debug build, which opens much slower. It is signed with the debug key of the computer that built it. Android only installs an update that is signed with the same key, so keep building on the same computer, or set up your own signing key.
+The APK is `app/build/outputs/apk/release/app-release.apk`. Use this one rather than a debug build, which opens much slower. To sign it with your own key, copy `keystore.properties.example` to `keystore.properties` and fill it in. Otherwise it gets the debug key of your computer. Android only installs an update that is signed with the same key.
 
-Before each build you hand out, raise both numbers in [version.properties](app/src/main/assets/version.properties). The server reads the version from the APK and tells people when a newer one is ready.
+A pull request that changes the app has to raise both numbers in [version.properties](app/src/main/assets/version.properties) and describe the change in [CHANGELOG.md](CHANGELOG.md). Merging it publishes a release. This needs the Actions secrets `KEYSTORE_FILE` (the keystore, base64-encoded), `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`.
 
 ### Icons
 
