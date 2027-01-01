@@ -279,9 +279,22 @@ fun diaryWebView(act: HomeActivity, cfg: Settings): WebView = WebView(act).apply
     settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
     settings.javaScriptEnabled = true
     settings.domStorageEnabled = true
+    val home = Uri.parse(cfg.url).host
+    fun browse(u: Uri) {
+        try { act.startActivity(Intent(Intent.ACTION_VIEW, u)) }
+        catch (_: android.content.ActivityNotFoundException) { android.widget.Toast.makeText(act, "No browser found", android.widget.Toast.LENGTH_LONG).show() }
+    }
     webViewClient = object : WebViewClient() {
+        // The password is for the Fuel server only.
         override fun onReceivedHttpAuthRequest(v: WebView, h: HttpAuthHandler, host: String, realm: String) {
-            h.proceed(cfg.username, cfg.password)
+            if (host.equals(home, ignoreCase = true)) h.proceed(cfg.username, cfg.password) else h.cancel()
+        }
+        // Links to other sites open in the browser. Redirects stay here, for servers behind a sign-in page on another address.
+        override fun shouldOverrideUrlLoading(v: WebView, r: android.webkit.WebResourceRequest): Boolean {
+            val away = r.isForMainFrame && !r.isRedirect && r.url.scheme in listOf("http", "https") &&
+                !r.url.host.equals(home, ignoreCase = true) && Uri.parse(v.url ?: "").host.equals(home, ignoreCase = true)
+            if (away) browse(r.url)
+            return away
         }
     }
     webChromeClient = object : WebChromeClient() {
@@ -297,11 +310,8 @@ fun diaryWebView(act: HomeActivity, cfg: Settings): WebView = WebView(act).apply
             }
         }
     }
-    // Downloads (the app's own update) go to the phone's browser: a WebView ignores them.
-    setDownloadListener { url, _, _, _, _ ->
-        try { act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-        catch (_: android.content.ActivityNotFoundException) { android.widget.Toast.makeText(act, "No browser found to download with", android.widget.Toast.LENGTH_LONG).show() }
-    }
+    // Downloads go to the phone's browser: a WebView ignores them.
+    setDownloadListener { url, _, _, _, _ -> browse(Uri.parse(url)) }
     addJavascriptInterface(NativeBridge(act) { view }, "FuelNative")
     val hdr = if (cfg.password.isNotEmpty()) mapOf("Authorization" to okhttp3.Credentials.basic(cfg.username, cfg.password)) else emptyMap()
     loadUrl(cfg.url, hdr)

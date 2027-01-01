@@ -81,6 +81,7 @@ fun ScanScreen(settings: Settings, api: Api, onPick: ((String) -> Unit)? = null,
     }
 }
 
+@androidx.annotation.OptIn(androidx.camera.core.ExperimentalGetImage::class)   // proxy.image
 @Composable
 fun CameraPreview(onCode: (String) -> Unit) {
     val ctx = LocalContext.current
